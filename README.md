@@ -28,7 +28,8 @@ operations are public.
 ## Requirements
 
 - Alliance Auth 5.x
-- Django EVE Online SDE 0.2.x, loaded with `modeltranslation`
+- Django EVE Online SDE >=0.2,<3, loaded with `modeltranslation`
+  (tested with 0.2.0 and 2.0.0)
 - Django-ESI 9.4 or later in the 9.x or 10.x series
 - A working Alliance Auth Celery worker and Celery Beat scheduler
 
@@ -75,12 +76,13 @@ python manage.py esde_load_sde
 python manage.py collectstatic --noinput
 ```
 
-Keep the SDE data current using its daily task as well:
+Keep the SDE data current using its update task as well. SDE 2 recommends hourly
+checks because CCP can publish SDE releases outside the daily downtime:
 
 ```python
 CELERYBEAT_SCHEDULE["eve_sde_check_for_updates"] = {
     "task": "eve_sde.tasks.check_for_sde_updates",
-    "schedule": crontab(minute="0", hour="12"),
+    "schedule": crontab(minute="30"),
 }
 ```
 
@@ -90,6 +92,34 @@ scheduled update will run within five minutes. To request an immediate first upd
 ```shell
 python manage.py shell -c "from incursionstatus.tasks import update_incursions; update_incursions.delay()"
 ```
+
+### Upgrading from SDE 0.2.0 to 2.0.0
+
+Version 0.3.4 works with both SDE versions; upgrading Incursion Status does not
+require upgrading SDE. To retain your installed SDE version during installation,
+pin it explicitly, for example with `django-eveonline-sde==0.2.0` in your Auth
+requirements or constraints file.
+
+Before upgrading SDE, verify that every installed Auth app supports the target
+version. Back up the database and save the installed package versions and settings.
+Pause periodic tasks and stop workers that could update data during the upgrade.
+Install Incursion Status 0.3.4 together with `django-eveonline-sde==2.0.0`, then run:
+
+```shell
+python manage.py migrate
+python manage.py esde_load_sde --plan
+python manage.py esde_load_sde --full
+```
+
+SDE 2.0.0 adds migrations 0037–0040, including duplicate removal and unique
+constraints. It defaults to CCP's REST SDE API, and the first REST update reloads
+every model. Verify the SDE import status, map names, security, and Headquarters
+roles before restarting workers and periodic tasks. Incursion Status requires no
+additional migration for this compatibility update.
+
+Rollback after the SDE migrations or reload requires restoring the matching
+database backup, package versions, and settings. Reinstalling an older package or
+reversing schema migrations does not recover rows removed by duplicate cleanup.
 
 ## Access control
 
@@ -127,6 +157,13 @@ it remains stable when modeltranslation serves another locale.
 
 ```shell
 python runtests.py -v 2
+```
+
+The tox matrix tests SDE 0.2.0 and 2.0.0 separately on each supported Python
+version. To run both on Python 3.11:
+
+```shell
+tox -e py311-sde02,py311-sde20
 ```
 
 To check formatting and migrations:

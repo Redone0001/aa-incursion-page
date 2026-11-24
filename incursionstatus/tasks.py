@@ -17,7 +17,7 @@ from .services import (
     synchronize_incursions,
 )
 
-# Django-ESI 10 uses httpx2; 9.x and the SDE loader still use httpx.
+# Django-ESI 9 uses httpx; 10 uses httpx2.
 try:
     from httpx2 import TransportError as Httpx2TransportError
 except ImportError:

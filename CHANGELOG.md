@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.4
+
+- Support django-eveonline-sde 2.0.0 while retaining compatibility with 0.2.0.
+- Declare the directly imported httpx dependency for installations using SDE 2 and django-esi 10.
+- Test both SDE versions, including localized map names and English incursion-role matching.
+- Document SDE 2 migrations, the initial data reload, and hourly update checks.
+
 ## 0.3.3
 
 - Support django-esi 10.x while retaining compatibility with 9.x.
