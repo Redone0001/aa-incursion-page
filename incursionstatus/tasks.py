@@ -1,7 +1,7 @@
 import logging
 from datetime import timedelta
+from importlib.util import find_spec
 
-import httpx
 from aiopenapi3.errors import HTTPServerError
 from allianceauth.services.tasks import QueueOnce
 from celery import shared_task
@@ -17,13 +17,16 @@ from .services import (
     synchronize_incursions,
 )
 
-# Django-ESI 9 uses httpx; 10 uses httpx2.
-try:
+# django-esi supplies httpx (9.x) or httpx2 (10.x). SDE may bring in the other one.
+TEMPORARY_ESI_ERRORS = (HTTPServerError,)
+if find_spec("httpx") is not None:
+    from httpx import TransportError as HttpxTransportError
+
+    TEMPORARY_ESI_ERRORS += (HttpxTransportError,)
+if find_spec("httpx2") is not None:
     from httpx2 import TransportError as Httpx2TransportError
-except ImportError:
-    TEMPORARY_ESI_ERRORS = (httpx.TransportError, HTTPServerError)
-else:
-    TEMPORARY_ESI_ERRORS = (httpx.TransportError, Httpx2TransportError, HTTPServerError)
+
+    TEMPORARY_ESI_ERRORS += (Httpx2TransportError,)
 
 logger = logging.getLogger(__name__)
 

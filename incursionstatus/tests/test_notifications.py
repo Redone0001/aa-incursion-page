@@ -1,4 +1,6 @@
 from datetime import timedelta
+from importlib.util import find_spec
+from unittest import skipUnless
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
@@ -213,17 +215,19 @@ class NotificationTests(TestCase):
         migration.backfill_phase_times(apps, connection.schema_editor())
         self.assertEqual(Incursion.objects.get().last_state_change, now)
 
+    @skipUnless(find_spec("discordproxy"), "Optional Discord Proxy client is not installed")
     def test_real_proxy_embed_serialization_without_sending(self):
-        try:
-            from discordproxy.discord_api_pb2 import Embed
-        except ImportError:
-            self.skipTest("Optional Discord Proxy client is not installed")
+        from discordproxy.discord_api_pb2 import Embed
+
         from incursionstatus.notifications import send_message
 
         self.sync([incursion_payload()])
         delivery = NotificationDelivery.objects.get()
-        with patch("discordproxy.client.DiscordClient") as client:
+        with self.settings(INCURSIONSTATUS_DISCORD_PROXY_TARGET="proxy.test:50051"), patch(
+            "discordproxy.client.DiscordClient", autospec=True
+        ) as client:
             send_message(delivery.channel_id, delivery.content, delivery.embed)
+            client.assert_called_once_with(target="proxy.test:50051", timeout=30)
             kwargs = client.return_value.create_channel_message.call_args.kwargs
             self.assertEqual(kwargs["content"], "<@&456>")
             self.assertEqual(kwargs["channel_id"], 123)

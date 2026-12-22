@@ -4,6 +4,7 @@ from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
 
+from incursionstatus.auth_hooks import register_menu
 from incursionstatus.services import synchronize_incursions
 
 from .factories import incursion_names, incursion_payload
@@ -25,6 +26,7 @@ class IncursionStatusViewTests(TestCase):
     def test_permission_is_required(self):
         response = self.client.get(reverse("incursionstatus:index"))
         self.assertEqual(response.status_code, 403, response.get("Location"))
+        self.assertEqual(register_menu().render(response.wsgi_request), "")
 
     def test_authorized_user_can_view_page(self):
         permission = Permission.objects.get(
@@ -42,6 +44,8 @@ class IncursionStatusViewTests(TestCase):
         response = self.client.get(reverse("incursionstatus:index"))
 
         self.assertEqual(response.status_code, 200, response.get("Location"))
+        self.assertContains(response, 'href="/incursions/"')
+        self.assertContains(response, "incursionstatus/css/status.css")
         self.assertContains(response, "Incursion Status")
         self.assertContains(response, "The Forge")
         self.assertContains(response, "Constellation Miennue")

@@ -1,11 +1,14 @@
 from datetime import timedelta
+from importlib import import_module
 from unittest.mock import patch
 
+from allianceauth.eveonline.models import EveFactionInfo
 from django.test import TestCase
 from django.utils import timezone
 from esi.exceptions import HTTPNotModified
+from eve_sde.models.map import Constellation, Region, SolarSystem
 
-from incursionstatus.models import Incursion, IncursionSyncStatus
+from incursionstatus.models import Incursion, IncursionSyncStatus, NotificationDelivery, NotificationRule
 from incursionstatus.services import synchronize_incursions
 from incursionstatus.tasks import run_incursion_update
 
@@ -13,6 +16,29 @@ from .factories import incursion_names, incursion_payload
 
 
 class IncursionTaskTests(TestCase):
+    @patch("incursionstatus.providers.esi")
+    def test_esi_ids_and_sde_names_reach_history_and_discord(self, esi):
+        faction = EveFactionInfo.objects.create(faction_id=500019, faction_name="Sansha's Nation")
+        region = Region.objects.create(pk=10000001, name="The Forge")
+        Constellation.objects.create(pk=20000467, name="Miennue", region=region)
+        SolarSystem.objects.create(pk=30003202, name="Y-M5JN", security_status=-0.2)
+        NotificationRule.objects.create(name="Forge", region_name="The Forge", channel_id="123")
+        esi.client.Incursions.GetIncursions.return_value.result.return_value = [incursion_payload()]
+        names = esi.client.Universe.PostUniverseNames
+        names.return_value.result.return_value = [{"id": faction.faction_id, "name": faction.faction_name}]
+
+        run_incursion_update()
+
+        names.assert_called_once_with(body=[faction.faction_id])
+        delivery = NotificationDelivery.objects.get()
+        snapshot = delivery.change.snapshot
+        self.assertEqual(snapshot["faction_id"], faction.faction_id)
+        self.assertEqual(snapshot["faction_name"], faction.faction_name)
+        self.assertEqual(snapshot["headquarter_solar_system_id"], 30003202)
+        fields = {field["name"]: field["value"] for field in delivery.embed["fields"]}
+        self.assertEqual(fields["HQ"], "Y-M5JN")
+        self.assertEqual(fields["Region"], "The Forge")
+
     @patch("incursionstatus.tasks.get_incursion_sde_data")
     @patch("incursionstatus.tasks.get_incursion_names")
     @patch("incursionstatus.tasks.get_incursions")
@@ -69,7 +95,7 @@ class IncursionTaskTests(TestCase):
         except ImportError:
             import httpx
 
-        from incursionstatus.models import IncursionChange, NotificationDelivery
+        from incursionstatus.models import IncursionChange
 
         now = timezone.now()
         synchronize_incursions([incursion_payload()], incursion_names(), now)
@@ -133,29 +159,26 @@ class IncursionTaskTests(TestCase):
         self.assertEqual(status.consecutive_failures, 0)
 
     def test_temporary_classification_does_not_hide_client_or_code_errors(self):
-        import httpx
         from esi.exceptions import HTTPClientError, HTTPServerError
 
         from incursionstatus.tasks import is_temporary_esi_failure
 
-        for error in (httpx.ConnectError("offline"), httpx.ReadTimeout("timeout"),
-                      HTTPServerError(status_code=502, headers={}, data=None)):
-            self.assertTrue(is_temporary_esi_failure(error))
+        self.assertTrue(is_temporary_esi_failure(HTTPServerError(status_code=502, headers={}, data=None)))
         for error in (ValueError("bad payload"), RuntimeError("bug"),
                       HTTPClientError(status_code=403, headers={}, data=None)):
             self.assertFalse(is_temporary_esi_failure(error))
 
-    def test_httpx2_transport_errors_are_temporary(self):
-        try:
-            import httpx2
-        except ImportError:
-            self.skipTest("httpx2 is only required by django-esi 10")
-
+    def test_installed_transport_errors_are_temporary(self):
         from incursionstatus.tasks import is_temporary_esi_failure
 
-        for error in (httpx2.ConnectError("offline"), httpx2.ReadTimeout("timeout")):
-            with self.subTest(error=type(error).__name__):
-                self.assertTrue(is_temporary_esi_failure(error))
-                wrapper = RuntimeError("OpenAPI wrapper")
-                wrapper.__cause__ = error
-                self.assertTrue(is_temporary_esi_failure(wrapper))
+        for name in ("httpx", "httpx2"):
+            try:
+                transport = import_module(name)
+            except ModuleNotFoundError:
+                continue
+            for error in (transport.ConnectError("offline"), transport.ReadTimeout("timeout")):
+                with self.subTest(transport=name, error=type(error).__name__):
+                    self.assertTrue(is_temporary_esi_failure(error))
+                    wrapper = RuntimeError("OpenAPI wrapper")
+                    wrapper.__cause__ = error
+                    self.assertTrue(is_temporary_esi_failure(wrapper))

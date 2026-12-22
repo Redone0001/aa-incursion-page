@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0a1
+
+- Add Alliance Auth 6 integration support alongside AA 5 and use the menu hook from `allianceauth.menu`.
+- Allow workers to start with only `httpx2` installed. Keep retry handling for both django-esi transports.
+- Test AA 5.6.0, 5.7.1 and 6.0.0a2 with SDE 0.2 and 2.0, including menu permissions, ESI
+  faction IDs, SDE lookups and Discord Proxy embeds.
+- Keep existing incursion history, notification queues and schema. No Incursion Status migration is needed.
+
 ## 0.3.4
 
 - Support django-eveonline-sde 2.0.0 while retaining compatibility with 0.2.0.

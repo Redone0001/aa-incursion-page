@@ -1,6 +1,6 @@
 # Incursion Status for Alliance Auth
 
-A small Alliance Auth 5 app that displays current EVE Online incursions and keeps
+A small Alliance Auth app that displays current EVE Online incursions and keeps
 an append-only history of meaningful changes.
 
 ## Features
@@ -27,21 +27,33 @@ operations are public.
 
 ## Requirements
 
-- Alliance Auth 5.x
+- Alliance Auth 5.x or 6.x. This integration prerelease was tested with
+  AA 5.6.0 and 5.7.1 on Django 5.2, and AA 6.0.0a2 on Django 6.1.
+- Python 3.10–3.14 for AA 5.6.0 or 3.12–3.14 for AA 5.7.1 and 6.0.0a2.
+  The supported SDE releases require Python below 3.15.
 - Django EVE Online SDE >=0.2,<3, loaded with `modeltranslation`
-  (tested with 0.2.0 and 2.0.0)
-- Django-ESI 9.4 or later in the 9.x or 10.x series
+  (tested with 0.2.0, 1.0.0 and 2.0.0)
+- Django-ESI >=9.4,<11. All three tested Auth versions require django-esi 10.x
+  for this app. Its `httpx2` transport works without a separate `httpx` install.
 - A working Alliance Auth Celery worker and Celery Beat scheduler
 
 ## Installation
 
-Activate the Alliance Auth virtual environment and install the latest version
-directly from GitHub:
+For the AA 6 integration test, pin `allianceauth==6.0.0a2` explicitly in the
+test environment. An unpinned install can select a stable AA 5 release. Once
+Auth, django-esi and the chosen SDE version are installed, install the
+integration branch without changing those dependencies. For repeatable tests,
+replace the branch name with its full commit SHA.
 
 ```shell
 source venv/bin/activate
-python -m pip install git+https://github.com/Redone0001/aa-incursion-page.git
+python -m pip install --no-deps 'git+https://github.com/Redone0001/aa-incursion-page.git@codex/aa-v6-integration'
+python -m pip check
 ```
+
+AA 6 changes the primary keys of its EVE models. Incursion Status already
+stores ESI faction and map IDs directly and has no foreign keys to those models.
+Run Auth's normal migrations. This app adds no migration for the upgrade.
 
 For an editable development installation, run this from the directory containing
 the Alliance Auth project and this repository:
@@ -95,7 +107,7 @@ python manage.py shell -c "from incursionstatus.tasks import update_incursions; 
 
 ### Upgrading from SDE 0.2.0 to 2.0.0
 
-Version 0.3.4 works with both SDE versions; upgrading Incursion Status does not
+Version 0.4.0a1 works with both SDE versions. Upgrading Incursion Status does not
 require upgrading SDE. To retain your installed SDE version during installation,
 pin it explicitly, for example with `django-eveonline-sde==0.2.0` in your Auth
 requirements or constraints file.
@@ -103,7 +115,7 @@ requirements or constraints file.
 Before upgrading SDE, verify that every installed Auth app supports the target
 version. Back up the database and save the installed package versions and settings.
 Pause periodic tasks and stop workers that could update data during the upgrade.
-Install Incursion Status 0.3.4 together with `django-eveonline-sde==2.0.0`, then run:
+Install Incursion Status 0.4.0a1 together with `django-eveonline-sde==2.0.0`, then run:
 
 ```shell
 python manage.py migrate
@@ -159,11 +171,12 @@ it remains stable when modeltranslation serves another locale.
 python runtests.py -v 2
 ```
 
-The tox matrix tests SDE 0.2.0 and 2.0.0 separately on each supported Python
-version. To run both on Python 3.11:
+The tox matrix pins AA 5.6.0, 5.7.1 and 6.0.0a2 on their supported Python
+versions with SDE 0.2.0 and 2.0.0. It installs Discord Proxy to test embed
+serialization offline. To run the six combinations on Python 3.14, use
 
 ```shell
-tox -e py311-sde02,py311-sde20
+tox -e py314-aa56-sde02,py314-aa56-sde20,py314-aa57-sde02,py314-aa57-sde20,py314-aa6-sde02,py314-aa6-sde20
 ```
 
 To check formatting and migrations:
@@ -189,7 +202,7 @@ GPL-3.0-or-later.
 Install the optional client dependency in the Auth environment:
 
 ```shell
-python -m pip install 'aa-incursion-status[discord] @ git+https://github.com/Redone0001/aa-incursion-page.git'
+python -m pip install 'discordproxy>=1.4,<2'
 python manage.py migrate
 ```
 

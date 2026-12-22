@@ -3,6 +3,9 @@ from allianceauth.authentication.task_statistics.helpers import _RedisStub
 
 from .base import *  # noqa: F403
 
+# The AA project template points its file handlers into site-packages.
+LOGGING = {}
+
 # Alliance Auth's dashboard counters ask django-redis for a raw connection during
 # app startup. Unit tests use an in-memory cache, so provide AA's own no-op stub.
 
